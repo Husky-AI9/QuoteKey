@@ -707,9 +707,23 @@ final class KeyboardViewController: UIInputViewController {
   var t2Fails = 0
   var t2First: Date?
 
-  var deal: PackDeal? {
+  /// The deal picked in the app.
+  var activeDeal: PackDeal? {
     guard let p = pack else { return nil }
     return p.deals.first { $0.id == p.activeId } ?? p.deals.first
+  }
+  /// The deal the copied message is about, when it names a lender or contact from the pack.
+  var matched: PackDeal?
+  var deal: PackDeal? { matched ?? activeDeal }
+
+  func dealFor(_ text: String) -> PackDeal? {
+    guard let p = pack else { return nil }
+    let lower = text.lowercased()
+    if let d = p.deals.first(where: { $0.lender.count >= 3 && lower.contains($0.lender.lowercased()) }) { return d }
+    for d in p.deals {
+      if let c = d.contact, c.count >= 3, lower.contains(c.lowercased()) { return d }
+    }
+    return nil
   }
 
   override func viewDidLoad() {
@@ -1027,6 +1041,7 @@ final class KeyboardViewController: UIInputViewController {
     // Pack import fallback (test T4): the app's Keyboard tab copies a code; opening the keyboard imports it.
     if hasFullAccess, let clip = UIPasteboard.general.string, clip.hasPrefix("SL1.") { _ = PackStore.importCode(clip) }
     reloadPack()
+    matched = nil
     if deal?.limits == nil { return showCard(limitsMissingCard(), source: "") }
     showCard(Card(tone: .neutral, tag: "READY", headline: "Copy their message", detail: "Then tap Check, Counter or Explain. Your limits stay locked on this phone."), source: "")
   }
@@ -1049,6 +1064,8 @@ final class KeyboardViewController: UIInputViewController {
       }
       return nil
     }
+    // A message from Summit uses Summit's limits, whichever deal is open in the app.
+    matched = dealFor(t)
     return t
   }
 
@@ -1076,7 +1093,7 @@ final class KeyboardViewController: UIInputViewController {
     guard let d = deal, d.limits != nil else { return showCard(limitsMissingCard(), source: "") }
     let tz = Rules.teaser(text)
     let list = Rules.replies(deal: d, theirFees: Rules.fees(text), teaser: tz)
-    if tz != nil {
+    if tz != nil && d.loanType != "auto" {
       showCard(Card(tone: .warn, tag: "ASK FOR A FIXED RATE", headline: "Their low rate resets", detail: "Every reply asks for a fixed rate, inside your limits. Tap one to put it in the box. You press send."), source: "Offline rules")
     } else {
       showCard(Card(tone: .neutral, tag: "COUNTER", headline: "Pick a reply", detail: "Each one stays inside your limits. Tap one to put it in the box. You press send."), source: "Offline rules")
