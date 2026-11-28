@@ -36,9 +36,14 @@ enum PackStore {
   /// The pack shared through the keychain (see SharedKeychain.swift) or imported from the clipboard
   /// code. A pack whose deal has limits wins over one without, so a stale copy never hides the
   /// limits the user just locked.
+  /// The status of the last keychain read: 0 found, -25300 nothing saved, -34018 not shared in this build.
+  static var keychainStatus: OSStatus = 0
+
   static func load() -> Pack? {
     var shared: Pack?
-    if let json = SLSharedKeychain.read(account).value, let data = json.data(using: .utf8),
+    let read = SLSharedKeychain.read(account)
+    keychainStatus = read.status
+    if let json = read.value, let data = json.data(using: .utf8),
        let p = try? JSONDecoder().decode(Pack.self, from: data), !p.deals.isEmpty {
       shared = p
     }
@@ -773,16 +778,19 @@ final class KeyboardViewController: UIInputViewController {
     c.baseBackgroundColor = hot ? Palette.coral : Palette.key
     c.baseForegroundColor = hot ? Palette.ink : Palette.text
     c.background.cornerRadius = 12
-    c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6)
+    c.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 4, trailing: 2)
+    // Icon above the word, so "Counter" fits on one line even on a small iPhone.
     if let s = symbol {
-      c.image = UIImage(systemName: s, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold))
-      c.imagePadding = 6
+      c.image = UIImage(systemName: s, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+      c.imagePlacement = .top
+      c.imagePadding = 3
     }
     if !title.isEmpty {
       c.title = title
+      c.titleLineBreakMode = .byTruncatingTail
       c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
         var out = incoming
-        out.font = Palette.font(16, .bold)
+        out.font = Palette.font(13, .semibold)
         return out
       }
     }
@@ -985,13 +993,27 @@ final class KeyboardViewController: UIInputViewController {
     pack = PackStore.load() ?? pack
   }
 
+  /// What to do when this keyboard has no limits: either none are locked in the app yet, or this
+  /// build can't read the shared keychain (common with sideloaded builds) and needs the pack code.
+  func limitsMissingCard() -> Card {
+    if pack != nil {
+      return Card(tone: .warn, tag: "NO LIMITS YET", headline: "Lock your limits in the app", detail: "Quotekey app → Limits → enter a PIN → Lock limits. Then come back here.")
+    }
+    let why: String
+    switch PackStore.keychainStatus {
+    case -34018: why = "This build can't share the keychain with the app (code -34018), so use the pack code."
+    case -25300: why = "Nothing has been shared yet (code -25300)."
+    default: why = "Keychain code \(PackStore.keychainStatus)."
+    }
+    let steps = "In the Quotekey app: Keyboard tab → tap Copy pack code. Then come back here. Your limits load by themselves."
+    return Card(tone: .warn, tag: "LIMITS NOT LOADED", headline: "Send your limits to this keyboard", detail: steps, bullets: [why])
+  }
+
   func showReady() {
     // Pack import fallback (test T4): the app's Keyboard tab copies a code; opening the keyboard imports it.
-    if let clip = UIPasteboard.general.string, clip.hasPrefix("SL1.") { _ = PackStore.importCode(clip) }
+    if hasFullAccess, let clip = UIPasteboard.general.string, clip.hasPrefix("SL1.") { _ = PackStore.importCode(clip) }
     reloadPack()
-    if deal?.limits == nil {
-      return showCard(Card(tone: .neutral, tag: "SET UP", headline: "Lock your limits first", detail: "Set them in the Quotekey app. They are shared with this keyboard so it can keep every reply inside them."), source: "")
-    }
+    if deal?.limits == nil { return showCard(limitsMissingCard(), source: "") }
     showCard(Card(tone: .neutral, tag: "READY", headline: "Copy their message", detail: "Then tap Check, Counter or Explain. Your limits stay locked on this phone."), source: "")
   }
 
@@ -1037,9 +1059,7 @@ final class KeyboardViewController: UIInputViewController {
     if !Rules.scamReasons(text, marketLow: deal?.range?.low, knownNames: [deal?.lender, deal?.contact].compactMap { $0 }).isEmpty {
       return showCard(Card(tone: .danger, tag: "LIKELY SCAM", headline: "No reply for this one", detail: "Quotekey doesn't write replies to scam messages. Don't tap the link."), source: "Offline rules")
     }
-    guard let d = deal, d.limits != nil else {
-      return showCard(Card(tone: .neutral, tag: "SET UP", headline: "Lock your limits first", detail: "Set them in the Quotekey app, then come back here."), source: "")
-    }
+    guard let d = deal, d.limits != nil else { return showCard(limitsMissingCard(), source: "") }
     let tz = Rules.teaser(text)
     let list = Rules.replies(deal: d, theirFees: Rules.fees(text), teaser: tz)
     if tz != nil {
