@@ -2,6 +2,7 @@ import type { Deal, Draft, DraftTone, Offer } from './types';
 import { firstName, money, pct } from './format';
 import { finalOfferRate } from './loanMath';
 import { guardDraft } from './leakGuard';
+import { fixedLabel, periodWords } from './teaser';
 
 // Replies are built from templates with placeholders. The numbers are filled in here, on the
 // phone, by code. A model only ever writes the words around the placeholders, so it cannot
@@ -18,6 +19,8 @@ export interface DraftPlan {
   addOn?: string;
   alreadyGood: boolean;
   theirRate?: number;
+  /** Set when their rate is a teaser: every reply then asks for a fixed rate instead. */
+  teaser?: { period: string; fixed: string };
 }
 
 export const TONE_LABEL: Record<DraftTone, string> = {
@@ -36,7 +39,9 @@ export function planDrafts(deal: Deal, offer?: Offer): DraftPlan | null {
   const useQuote = !!cq && deal.reveal.competingQuote && cq.rate <= limits.targetRate + 0.0005;
   const feesKnown = offer?.fees !== undefined;
   const feesOver = feesKnown && (offer!.fees as number) > limits.maxFees;
-  const alreadyGood = theirRate !== undefined && theirRate <= limits.targetRate + 0.0005 && !feesOver;
+  // A teaser's low number is not a price, so it is never "already good".
+  const teaser = offer?.introMonths !== undefined && deal.loanType !== 'auto' ? { period: periodWords(offer.introMonths), fixed: fixedLabel(deal.termMonths) } : undefined;
+  const alreadyGood = !teaser && theirRate !== undefined && theirRate <= limits.targetRate + 0.0005 && !feesOver;
   return {
     askRate: useQuote ? Math.min(cq!.rate, limits.targetRate) : limits.targetRate,
     askFees: feesKnown ? Math.min(offer!.fees as number, limits.maxFees) : undefined,
@@ -48,6 +53,7 @@ export function planDrafts(deal: Deal, offer?: Offer): DraftPlan | null {
     addOn: offer?.addOns[0],
     alreadyGood,
     theirRate,
+    teaser,
   };
 }
 
@@ -88,6 +94,15 @@ function templates(p: DraftPlan): Record<'friendly' | 'firm' | 'final', string> 
     };
   }
   const fees = p.askFees !== undefined;
+  if (p.teaser) {
+    const { period, fixed } = p.teaser;
+    const withFees = fees ? ' with {ASK_FEES} in fees' : '';
+    return {
+      friendly: `${thanks} That rate only lasts ${period}, and I'm only looking at a ${fixed}. Could you do {ASK_RATE} fixed${withFees}?`,
+      firm: `I'm not taking a rate that resets after ${period}. I'm ready to lock a ${fixed} today at {ASK_RATE}${withFees}. Can you do that?`,
+      final: `{FINAL_RATE} on a ${fixed}${withFees} is as far as I can go. A rate that can reset doesn't work for me.`,
+    };
+  }
   return {
     friendly:
       p.quoteRate !== undefined
@@ -137,6 +152,7 @@ export function templateProblem(tone: 'friendly' | 'firm' | 'final', tpl: unknow
   if (s.length < 12 || s.length > 260) return 'wrong length';
   if (!p.alreadyGood && !REQUIRED[tone].test(s)) return 'missing placeholder';
   if (p.quoteRate === undefined && /\{QUOTE_RATE\}/.test(s)) return 'cites a quote that may not be mentioned';
+  if (p.teaser && !/\bfixed\b/i.test(s)) return 'does not ask for a fixed rate';
   const stripped = s.replace(/\{(ASK_RATE|ASK_FEES|FINAL_RATE|QUOTE_RATE|NAME)\}/g, '');
   if (/[{}]/.test(stripped)) return 'unknown placeholder';
   // Any literal percentage or dollar figure means the model made up a number.

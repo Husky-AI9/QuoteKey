@@ -4,7 +4,7 @@
 export type LoanType = 'mortgage' | 'refinance' | 'auto';
 export type CreditBand = '740+' | '670-739' | '580-669' | 'under-580' | 'unknown';
 export type InferenceSource = 'on-device' | 'cloud' | 'cloud-redacted' | 'offline-rules';
-export type VerdictKind = 'scam' | 'needs-info' | 'overpriced' | 'competitive';
+export type VerdictKind = 'scam' | 'needs-info' | 'overpriced' | 'competitive' | 'teaser';
 export type DraftTone = 'friendly' | 'firm' | 'final' | 'own' | 'safer';
 
 export interface Offer {
@@ -18,6 +18,8 @@ export interface Offer {
   monthlyPayment?: number;
   addOns: string[];
   expires?: string;
+  /** Set when the quoted rate is a teaser: how many months it lasts before it can change. */
+  introMonths?: number;
 }
 
 /** Locked behind the PIN. maxRate is the walk-away number and must never appear in a reply. */
@@ -114,6 +116,18 @@ export interface CheckResult {
     aboveRangeMonthly?: number;
     feesOverLimit?: number;
     rateOverLimit?: number;
+  };
+  /** Set for a teaser rate: how long it lasts, how high it can go, and the payment both ways. */
+  teaser?: {
+    introRate: number;
+    introMonths: number;
+    period: string;
+    capRate: number;
+    capAssumed: boolean;
+    laterRate?: number;
+    introPayment?: number;
+    capPayment?: number;
+    laterPayment?: number;
   };
   /** What was stripped before a cloud call, if one happened. */
   redacted?: string[];

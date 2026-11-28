@@ -9,6 +9,8 @@ export const SAMPLE_MESSAGES = {
   dealer: 'We can do $489/mo for 72 months at 8.9% APR. That includes the protection package.',
   scam: "CONGRATS! You're pre-approved for a $50,000 loan at 2.9% APR. Pay the $250 processing fee today to release your funds: fastfunds.example/claim",
   leak: 'Honestly, the highest I can go is 6.25%.',
+  // A low rate that only lasts a year, then moves with the market.
+  teaser: 'Hi Alex, Summit Home Loans here. We can refinance you at 3.0% for the first year, then it adjusts with the market. $1,850 in fees.',
   // The same lender, by email: longer, itemised, with a signature. Every name and number is made up.
   lenderEmail: [
     'Hi Alex,',

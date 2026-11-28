@@ -26,6 +26,8 @@ export interface CounterPromptInput {
   hasFees: boolean;
   hasName: boolean;
   addOn?: string;
+  /** Their rate is a teaser: the low rate lasts this long, then changes. */
+  teaser?: { period: string; fixed: string };
 }
 
 export function counterPrompt(c: CounterPromptInput): string {
@@ -46,6 +48,12 @@ export function counterPrompt(c: CounterPromptInput): string {
     `"final": says {FINAL_RATE}${c.hasFees ? ' with {ASK_FEES} in fees' : ''} is as far as the borrower can go.`,
   );
   if (c.addOn) lines.push(`Each reply also asks to remove the ${c.addOn}.`);
+  if (c.teaser) {
+    lines.push(
+      `The lender's low rate only lasts ${c.teaser.period} and then changes with the market. The borrower wants a ${c.teaser.fixed} instead.`,
+      'Every reply asks for a fixed rate for the whole loan, uses the word "fixed", and says the borrower will not take a rate that resets.',
+    );
+  }
   lines.push(
     'Each reply is one or two sentences in plain words. No sign-off, no emojis.',
     `Do not mention deadlines, credit scores, budgets${c.hasQuote ? '' : ', other lenders'} or anything else about the borrower.`,
@@ -57,17 +65,29 @@ export function counterPrompt(c: CounterPromptInput): string {
   return lines.join('\n');
 }
 
-export function explainPrompt(message: string): string {
-  return [
-    '[task:explain]',
-    'Explain this loan message to someone with no finance background.',
-    'Write three or four short lines, each under 25 words, each starting with "- ".',
-    'Say what is being offered, what each term means, and one question worth asking.',
-    'Do not say whether to accept it.',
-    FENCE,
-    message.slice(0, 1800),
-    FENCE,
-  ].join('\n');
+/**
+ * `facts` are numbers worked out on the phone (a teaser's payment jump). The model is told to
+ * use them as written, so the explanation never does its own arithmetic.
+ */
+export function explainPrompt(message: string, facts?: string[]): string {
+  const lines = ['[task:explain]', 'Explain this loan message to someone with no finance background.'];
+  if (facts && facts.length) {
+    lines.push(
+      'This offer has a low starting rate that only lasts a short time, then the rate changes with the market.',
+      'Write four short lines, each under 25 words, each starting with "- ":',
+      'when the low rate ends; that the new rate is a market index plus the lender\'s margin, so it can rise;',
+      'how much the payment could go up, using the facts below; and why a fixed rate is safer to compare against.',
+      'Facts worked out on the phone. Use these numbers exactly and do not add others:',
+      ...facts.map((f) => '* ' + f),
+    );
+  } else {
+    lines.push(
+      'Write three or four short lines, each under 25 words, each starting with "- ".',
+      'Say what is being offered, what each term means, and one question worth asking.',
+    );
+  }
+  lines.push('Do not say whether to accept it.', FENCE, message.slice(0, 1800), FENCE);
+  return lines.join('\n');
 }
 
 export function wordingPrompt(draft: string): string {

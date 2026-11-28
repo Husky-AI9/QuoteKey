@@ -798,6 +798,30 @@ def s_ime_below(e):
     return f'{rate:g}%: {t[:300]}'
 
 
+@step('Android keyboard: teaser rate (3% for a year, then it adjusts) warns, and Counter asks for fixed')
+def s_ime_teaser(e):
+    go_tab('keyboard')
+    tap('kb-sample-teaser', exact_only=True)
+    tap('kb-bubble', exact_only=True)  # copies the practice teaser message
+    go_tab('home')
+    open_box()
+    clear_field()
+    time.sleep(1)
+    ime_tap('Check')
+    w, t = ime_wait(['Teaser rate', 'Competitive offer', 'overpriced', 'Likely a scam'], 15)
+    e['shots'].append(shot('ime-teaser-check'))
+    if w != 'Teaser rate':
+        raise Fail('teaser not flagged: ' + t[:300])
+    ime_tap('Counter')
+    w, t = ime_wait(['FRIENDLY'], 15)
+    e['shots'].append(shot('ime-teaser-counter'))
+    if not w:
+        raise Fail('no replies: ' + t[:300])
+    if t.count('fixed') < 3:
+        raise Fail('replies do not all ask for a fixed rate: ' + t[:400])
+    return t[:400]
+
+
 @step('Android keyboard: scam message')
 def s_ime_scam(e):
     # Copy the practice scam message from the app instead of typing it: long typed text is slow
@@ -832,7 +856,7 @@ def s_ime_globe(e):
 
 for fn in (s_install, s_launch, s_settings, s_registered, s_process_lender, s_process_scam,
            s_samples, s_lock, s_kb_check, s_kb_counter, s_kb_explain, s_kb_leak, s_kb_scam,
-           s_selection_menu, s_ime_on, s_ime_check, s_ime_counter, s_ime_leak, s_ime_leak_words, s_ime_explain, s_ime_below, s_ime_scam,
+           s_selection_menu, s_ime_on, s_ime_check, s_ime_counter, s_ime_leak, s_ime_leak_words, s_ime_explain, s_ime_below, s_ime_teaser, s_ime_scam,
            s_ime_globe):
     fn()
     if results[-1]['step'] == 'Install the APK' and results[-1]['status'] == 'FAIL':
