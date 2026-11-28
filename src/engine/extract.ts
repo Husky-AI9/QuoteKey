@@ -1,4 +1,5 @@
 import type { Offer } from './types';
+import { findTeaser } from './teaser';
 
 // Reads the numbers out of a lender's message with plain patterns. This runs before and
 // after the model: before, so offline mode still works; after, as a cross-check so a number
@@ -51,13 +52,27 @@ export function extractOffer(text: string): Offer {
     }
   }
 
-  // Term.
-  const yr = /(\d{1,2})[\s-]?(?:yr|year)s?\b/i.exec(t);
-  const mo = /(\d{2,3})[\s-]?(?:months?|mos?\b)(?!\s*(?:ago))/i.exec(t);
+  // Term. "For the first 2 years" and "after 12 months" are how long an intro rate lasts,
+  // not the length of the loan.
+  const intro = /\b(first|initial|after|intro(ductory)?)\s+(the\s+)?(first\s+)?$/i;
+  const termHit = (re: RegExp) => {
+    let x: RegExpExecArray | null;
+    while ((x = re.exec(t))) if (!intro.test(t.slice(Math.max(0, x.index - 24), x.index))) return x;
+    return null;
+  };
+  const yr = termHit(/(\d{1,2})[\s-]?(?:yr|year)s?\b/gi);
+  const mo = termHit(/(\d{2,3})[\s-]?(?:months?|mos?\b)(?!\s*(?:ago))/gi);
   if (yr) offer.termMonths = parseInt(yr[1], 10) * 12;
   else if (mo) offer.termMonths = parseInt(mo[1], 10);
   if (/\barm\b|adjustable/i.test(t)) offer.rateType = 'arm';
   else if (/\bfixed\b/i.test(t)) offer.rateType = 'fixed';
+  const teaser = findTeaser(t);
+  if (teaser) {
+    offer.introMonths = teaser.introMonths;
+    offer.rateType = 'arm';
+    if (offer.termMonths === teaser.introMonths) offer.termMonths = undefined;
+    if (offer.rate === undefined && offer.apr === undefined) offer.rate = teaser.introRate;
+  }
 
   // Dollar amounts, classified by the words around them.
   const moneyRe = /\$\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?\s?([kKmM]\b)?/g;

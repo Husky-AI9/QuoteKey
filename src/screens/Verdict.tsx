@@ -7,10 +7,10 @@ import { Icon } from '../ui/icons';
 import { Button, Card, Note, Pill, RoundBtn, Row, Screen, Sheet, SourceChip, T, TextLink } from '../ui/kit';
 import { useTheme } from '../ui/theme';
 
-function Tile(props: { label: string; value: string; sub?: string; subTone?: 'warn' | 'ok' }) {
+function Tile(props: { label: string; value: string; sub?: string; subTone?: 'warn' | 'ok'; testID?: string }) {
   const t = useTheme();
   return (
-    <View style={{ flexGrow: 1, flexBasis: '45%', gap: 2, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 18, backgroundColor: t.card, borderWidth: 1, borderColor: t.border }}>
+    <View testID={props.testID} style={{ flexGrow: 1, flexBasis: '45%', gap: 2, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 18, backgroundColor: t.card, borderWidth: 1, borderColor: t.border }}>
       <T size={12} w={600} color={t.muted}>
         {props.label}
       </T>
@@ -263,7 +263,8 @@ export function Verdict() {
   const term = o.termMonths ?? deal?.termMonths;
   const isAuto = deal ? deal.loanType === 'auto' : aprOnly && (term ?? 999) <= 96;
   const amount = o.amount ?? deal?.amount;
-  const tone = result.kind === 'overpriced' ? 'warn' : result.kind === 'competitive' ? 'ok' : 'neutral';
+  const tone = result.kind === 'overpriced' || result.kind === 'teaser' ? 'warn' : result.kind === 'competitive' ? 'ok' : 'neutral';
+  const tz = result.teaser;
 
   const subBits: string[] = [];
   if (aprOnly) subBits.push('APR');
@@ -319,12 +320,13 @@ export function Verdict() {
           </T>
         </View>
 
-        {deal && rate !== undefined ? <RangeCard deal={deal} theirs={rate} unit={unit} /> : null}
+        {deal && rate !== undefined && !tz ? <RangeCard deal={deal} theirs={rate} unit={unit} /> : null}
 
         {rate !== undefined || o.monthlyPayment !== undefined ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {amount ? <Tile label={isAuto ? 'Financed' : 'Loan'} value={money(amount)} /> : null}
-            {result.math?.payment ? <Tile label="Payment" value={`${money(result.math.payment)}/mo`} /> : null}
+            {result.math?.payment ? <Tile label={tz ? 'Payment now' : 'Payment'} value={`${money(result.math.payment)}/mo`} /> : null}
+            {tz?.capPayment ? <Tile testID="teaser-later" label={`After ${tz.period.replace(/^the /, '')}`} value={`up to ${money(tz.capPayment)}/mo`} sub={`if it rises to ${pct(tz.capRate)}`} subTone="warn" /> : null}
             {o.fees !== undefined ? (
               <Tile label="Fees" value={money(o.fees)} sub={result.math?.feesOverLimit ? `${money(result.math.feesOverLimit)} over your limit` : deal?.limits ? 'Within your limit' : undefined} subTone={result.math?.feesOverLimit ? 'warn' : 'ok'} />
             ) : null}

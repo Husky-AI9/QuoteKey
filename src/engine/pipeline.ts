@@ -7,7 +7,8 @@ import { extractJson } from './parse';
 import { counterPrompt, decodePrompt, explainPrompt, wordingPrompt } from './prompts';
 import { finalizeDrafts, planDrafts, ruleDrafts, saferVersion } from './drafts';
 import { guardDraft } from './leakGuard';
-import { explainOffline, parseExplain } from './explain';
+import { explainKeepsNumbers, explainOffline, parseExplain, teaserFacts } from './explain';
+import { findTeaser } from './teaser';
 
 // One tap, one model call. Each function here:
 //   1. does everything it can in code,
@@ -120,7 +121,7 @@ export async function draftCounter(deal: Deal, offer: Offer | undefined, lastMes
 
   if (ctx.ai && !plan.alreadyGood) {
     const red = redact(lastMessage, { names: [deal.lender, deal.contact, ctx.userName] });
-    const base = { isAuto: plan.isAuto, hasQuote: plan.quoteRate !== undefined, quoteWritten: plan.quoteWritten, hasFees: plan.askFees !== undefined, hasName: !!plan.name, addOn: plan.addOn };
+    const base = { isAuto: plan.isAuto, hasQuote: plan.quoteRate !== undefined, quoteWritten: plan.quoteWritten, hasFees: plan.askFees !== undefined, hasName: !!plan.name, addOn: plan.addOn, teaser: plan.teaser };
     const got = await runJson(ctx.ai, counterPrompt({ ...base, message: lastMessage }), counterPrompt({ ...base, message: red.text }));
     if (got) {
       const { drafts, replacedCount } = finalizeDrafts(got.json, deal, offer);
@@ -140,10 +141,14 @@ export async function explainMessage(text: string, ctx: PipelineContext = {}): P
   const offline = () => ({ points: explainOffline(text, offer, ctx.deal?.amount, ctx.deal?.termMonths), source: 'offline-rules' as const });
   if (!ctx.ai) return offline();
   const red = redact(text, { names: [ctx.deal?.lender, ctx.deal?.contact, ctx.userName] });
+  const teaser = findTeaser(text);
+  const facts = teaser ? teaserFacts(teaser, offer.amount ?? ctx.deal?.amount, offer.termMonths ?? ctx.deal?.termMonths) : undefined;
   try {
-    const run = await ctx.ai.runPrivate({ privatePrompt: explainPrompt(text), redactedPrompt: explainPrompt(red.text) });
+    const run = await ctx.ai.runPrivate({ privatePrompt: explainPrompt(text, facts), redactedPrompt: explainPrompt(red.text, facts) });
     if (!run) return offline();
     const points = parseExplain(run.text);
+    // A model that changed the teaser's numbers is not shown; the worked-out lines are.
+    if (facts && !explainKeepsNumbers(points, facts, text)) return offline();
     return points.length >= 2 ? { points, source: run.source } : offline();
   } catch {
     return offline();

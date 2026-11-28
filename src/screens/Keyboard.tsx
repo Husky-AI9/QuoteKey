@@ -32,6 +32,7 @@ type Panel =
 
 const SAMPLES = [
   { id: 'lender', label: 'Lender', from: 'Dana Ruiz', sub: 'Summit Home Loans', text: SAMPLE_MESSAGES.lender },
+  { id: 'teaser', label: 'Teaser', from: 'Summit Home Loans', sub: 'Refinance', text: SAMPLE_MESSAGES.teaser },
   { id: 'dealer', label: 'Dealer', from: 'Ridgeline Auto', sub: 'Finance desk', text: SAMPLE_MESSAGES.dealer },
   { id: 'scam', label: 'Scam', from: '+1 (555) 010-0142', sub: 'Not in your contacts', text: SAMPLE_MESSAGES.scam },
 ] as const;
@@ -219,7 +220,7 @@ export function Keyboard() {
 
   const verdictBanner = (r: CheckResult) => {
     const rate = effectiveRate(r.offer);
-    const tone = r.kind === 'overpriced' ? { bg: t.warnBg, fg: t.warnText } : r.kind === 'competitive' ? { bg: t.okBg, fg: t.okText } : { bg: t.panelCard, fg: t.text };
+    const tone = r.kind === 'overpriced' || r.kind === 'teaser' ? { bg: t.warnBg, fg: t.warnText } : r.kind === 'competitive' ? { bg: t.okBg, fg: t.okText } : { bg: t.panelCard, fg: t.text };
     return (
       <View testID="kb-verdict" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16, backgroundColor: tone.bg }}>
         {rate !== undefined ? (

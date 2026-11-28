@@ -6,6 +6,7 @@ export * from './extract';
 export * from './scamRules';
 export * from './redact';
 export * from './rates';
+export * from './teaser';
 export * from './leakGuard';
 export * from './drafts';
 export * from './verdict';

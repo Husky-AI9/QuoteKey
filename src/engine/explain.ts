@@ -1,6 +1,7 @@
 import type { Offer } from './types';
 import { money, pct } from './format';
 import { monthlyPayment } from './loanMath';
+import { COMMON_LIFETIME_CAP, findTeaser, fixedLabel, teaserMath, type Teaser } from './teaser';
 
 // Plain-words glossary used when no model is available, and to seed the model when one is.
 
@@ -21,11 +22,51 @@ const GLOSSARY: { re: RegExp; term: string; plain: string }[] = [
   { re: /\b(72|84|96)\s?months?\b/i, term: 'Long term', plain: 'A longer loan lowers the payment and raises the total interest you pay.' },
 ];
 
+/** The numbers a model is given when it explains a teaser. All of them are worked out here. */
+export function teaserFacts(t: Teaser, amount?: number, termMonths?: number): string[] {
+  const tm = teaserMath(t, amount, termMonths);
+  const facts = [`The ${pct(t.introRate)} rate lasts ${t.period} (${t.introMonths} months).`];
+  if (tm) facts.push(`Payment now: about ${money(tm.introPayment)} a month.`);
+  facts.push(
+    t.capAssumed
+      ? `The most common lifetime cap is ${COMMON_LIFETIME_CAP} points above the start rate, so the rate could reach ${pct(t.capRate)}.`
+      : `The message says the rate can reach ${pct(t.capRate)}.`,
+  );
+  if (tm) facts.push(`At ${pct(t.capRate)} after ${t.period}, the payment would be about ${money(tm.capPayment)} a month, ${money(tm.monthlyJump)} more.`);
+  if (t.laterRate !== undefined && tm?.laterPayment) facts.push(`The message says it moves to ${pct(t.laterRate)}: about ${money(tm.laterPayment)} a month.`);
+  return facts;
+}
+
+/** True when every rate and dollar figure in a model's explanation was in the facts or the message. */
+export function explainKeepsNumbers(points: string[], facts: string[], message: string): boolean {
+  const norm = (x: string) => x.replace(/[,$%\s]/g, '').replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+  const allowed = new Set<string>();
+  const grab = (s: string) => s.match(/\$\s?\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?\s?%/g) ?? [];
+  for (const s of [...facts, message]) for (const n of grab(s)) allowed.add(norm(n));
+  allowed.add(String(COMMON_LIFETIME_CAP));
+  return points.every((p) => grab(p).every((n) => allowed.has(norm(n))));
+}
+
+function teaserLines(t: Teaser, amount?: number, termMonths?: number): string[] {
+  const tm = teaserMath(t, amount, termMonths);
+  const out = [`${pct(t.introRate)} lasts only ${t.period}. Then the rate resets to a market index plus the lender's margin, so it can rise.`];
+  if (tm) out.push(`Payment now: about ${money(tm.introPayment)}/mo. At ${pct(t.capRate)} it would be about ${money(tm.capPayment)}/mo, ${money(tm.monthlyJump)} more every month.`);
+  out.push(
+    t.capAssumed
+      ? `Caps limit each rise and the total. The most common lifetime cap is ${COMMON_LIFETIME_CAP} points. Ask for this loan's caps in writing.`
+      : `The message says the rate can reach ${pct(t.capRate)}. Ask for every cap in writing.`,
+  );
+  out.push(`A fixed rate starts higher but never changes. Ask for a ${fixedLabel(termMonths)} quote to compare.`);
+  return out;
+}
+
 export function explainOffline(text: string, offer: Offer, amount?: number, termMonths?: number): string[] {
   const out: string[] = [];
   const rate = offer.rate ?? offer.apr;
   const term = offer.termMonths ?? termMonths;
   const amt = offer.amount ?? amount;
+  const teaser = findTeaser(text);
+  if (teaser) return teaserLines(teaser, amt, term);
   if (rate !== undefined && amt && term) {
     const p = monthlyPayment(amt, rate, term);
     out.push(`${pct(rate)} on ${money(amt)} over ${term} months is about ${money(p)} a month, and ${money(p * term - amt)} in interest in total.`);

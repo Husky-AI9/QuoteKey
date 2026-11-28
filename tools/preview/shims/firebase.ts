@@ -43,13 +43,25 @@ function brain(prompt: string): string {
       const quote = prompt.includes('{QUOTE_RATE} =');
       const name = prompt.includes('{NAME} =') ? ' {NAME}' : '';
       if (m.leakyDrafts) return JSON.stringify({ friendly: `Thanks${name}, could you do {ASK_RATE}?`, firm: 'Honestly 6.25% is the most I could ever pay, so {ASK_RATE} please.', final: '{FINAL_RATE} is it. I need to close by Friday.' });
+      if (prompt.includes('fixed rate for the whole loan')) {
+        const f = fees ? ' with {ASK_FEES} in fees' : '';
+        return JSON.stringify({
+          friendly: `Appreciate it${name}. That rate resets, so I'm only looking at a fixed rate. Could you do {ASK_RATE} fixed${f}?`,
+          firm: `I won't take a rate that resets. I can lock a fixed rate today at {ASK_RATE}${f}.`,
+          final: `{FINAL_RATE} fixed${f} is my best and last number.`,
+        });
+      }
       return JSON.stringify({
         friendly: quote ? `Appreciate it${name}. I'm holding a written {QUOTE_RATE} from another lender. Could you match that${fees ? ' and get fees down to {ASK_FEES}' : ''}?` : `Appreciate it${name}. Is there room to get to {ASK_RATE}${fees ? ' with fees at {ASK_FEES}' : ''}?`,
         firm: `I can commit today at {ASK_RATE}${fees ? ' with {ASK_FEES} in fees' : ''}. Does that work on your side?`,
         final: `My best and last number is {FINAL_RATE}${fees ? ' with {ASK_FEES} in fees' : ''}. If you can do it, send it over.`,
       });
     }
-    case 'explain':
+    case 'explain': {
+      // With a teaser the prompt carries facts worked out on the phone; a good model keeps them.
+      const facts = prompt.split('\n').filter((l) => l.startsWith('* ')).map((l) => '- ' + l.slice(2));
+      if (facts.length) return facts.join('\n');
+    }
       return '- They are offering a loan at the rate shown, held until the date they give.\n- Fees are what you pay the lender at signing, on top of interest.\n- Ask which of the fees are their own and can be reduced.';
     case 'wording':
       return JSON.stringify(/end of what i can|almost at my|running out/i.test(msg) ? { leaks: true, why: 'It hints that you are close to your ceiling.' } : { leaks: false, why: '' });

@@ -431,6 +431,33 @@ def judge_mode_one_click(browser):
 
 
 @scenario
+def teaser_rate_warns(browser):
+    """3% for the first year, then it adjusts: a warning (not "Competitive"), fixed-rate replies,
+    and an explanation that keeps the numbers worked out on the phone."""
+    a = App(browser)
+    a.pg.goto(a.url + '?judge=1')
+    a.pg.wait_for_selector('#root > *')
+    a.wait('hero')
+    a.click('nav-keyboard'); a.wait('kb-panel')
+    a.click('kb-sample-teaser'); assert a.text('kb-deal') == 'Refi · Summit', a.text('kb-deal')
+    a.click('kb-bubble'); a.click('kb-check'); a.wait('kb-verdict')
+    v = a.text('kb-verdict')
+    assert 'Teaser rate' in v and 'Competitive' not in v and 'Below today' not in v, v
+    assert '$1,476/mo now' in v and '8.00%' in v, v
+    a.no_toast(); a.shot('t01-teaser-check')
+    a.click('kb-counter'); a.wait('kb-draft-0')
+    for i in range(3):
+        d = a.text(f'kb-draft-{i}')
+        assert 'fixed' in d and '6.25' not in d, d
+    a.shot('t02-teaser-counter')
+    a.click('kb-explain'); a.wait('kb-explain-out')
+    out = a.text('kb-explain-out')
+    assert '$2,536' in out and 'first year' in out, out
+    a.shot('t03-teaser-explain')
+    a.finish()
+
+
+@scenario
 def erase_everything(browser):
     a = App(browser)
     a.click('load-sample'); a.click('nav-limits'); a.fill('pin-input', '4821'); a.click('lock-limits'); a.wait('unlock')
@@ -598,7 +625,7 @@ def main():
         browser = p.chromium.launch(executable_path=CHROME, args=['--no-sandbox'])
         for s in [full_negotiation_on_device, cloud_fallback_is_redacted, offline_uses_rules, bad_model_output_falls_back, leaky_model_drafts_are_replaced,
                   scam_never_reaches_a_model, own_wording_is_guarded, cloud_fallback_can_be_switched_off, remote_config_changes_rules_and_model,
-                  keyboard_panel_practice, judge_mode_one_click, erase_everything, erase_wins_a_race_with_a_pending_save, firebase_not_configured, ios_native_adapter, ios_keyboard_test_bench, android_select_text_and_cloud_fallback,
+                  keyboard_panel_practice, judge_mode_one_click, teaser_rate_warns, erase_everything, erase_wins_a_race_with_a_pending_save, firebase_not_configured, ios_native_adapter, ios_keyboard_test_bench, android_select_text_and_cloud_fallback,
                   layouts_fit_small_and_large_screens, every_control_has_a_name, dark_mode_screens]:
             if only and s.__name__ not in only:
                 continue
