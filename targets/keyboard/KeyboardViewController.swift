@@ -33,14 +33,25 @@ enum PackStore {
   static let account = "secondlook.pack.v1"
   static let defaultsKey = "secondlook.pack.imported"
 
-  /// Shared keychain first (see SharedKeychain.swift), then a pack imported from the clipboard code.
+  /// The pack shared through the keychain (see SharedKeychain.swift) or imported from the clipboard
+  /// code. A pack whose deal has limits wins over one without, so a stale copy never hides the
+  /// limits the user just locked.
   static func load() -> Pack? {
+    var shared: Pack?
     if let json = SLSharedKeychain.read(account).value, let data = json.data(using: .utf8),
-       let pack = try? JSONDecoder().decode(Pack.self, from: data), !pack.deals.isEmpty {
-      return pack
+       let p = try? JSONDecoder().decode(Pack.self, from: data), !p.deals.isEmpty {
+      shared = p
     }
-    if let data = UserDefaults.standard.data(forKey: defaultsKey) { return try? JSONDecoder().decode(Pack.self, from: data) }
-    return nil
+    var imported: Pack?
+    if let data = UserDefaults.standard.data(forKey: defaultsKey) { imported = try? JSONDecoder().decode(Pack.self, from: data) }
+    if let p = shared, hasLimits(p) { return p }
+    if let p = imported, hasLimits(p) { return p }
+    return shared ?? imported
+  }
+
+  static func hasLimits(_ p: Pack) -> Bool {
+    let d = p.deals.first { $0.id == p.activeId } ?? p.deals.first
+    return d?.limits != nil
   }
 
   /// "SL1.<checksum>.<base64url JSON>" copied from the app's Keyboard tab.
@@ -364,27 +375,42 @@ final class KeyboardViewController: UIInputViewController {
     dealChip.text = deal.map { "🔒 \($0.label)" } ?? "No deal selected"
   }
 
+  // The keyboard process can outlive many visits to the app, so the limits are read again every
+  // time the keyboard opens and before every button, not only when it first starts.
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    showReady()
+  }
+
+  func reloadPack() {
+    pack = PackStore.load() ?? pack
+  }
+
   func showReady() {
+    // Pack import fallback (test T4): the app's Keyboard tab copies a code; opening the keyboard imports it.
+    if let clip = UIPasteboard.general.string, clip.hasPrefix("SL1.") { _ = PackStore.importCode(clip) }
+    reloadPack()
     if pack == nil {
-      // Pack import fallback (test T4 failed): the app copies a code, one tap imports it.
-      if let clip = UIPasteboard.general.string, clip.hasPrefix("SL1."), PackStore.importCode(clip) {
-        pack = PackStore.load()
-      } else {
-        return show("Set your limits in the Quotekey app. They are shared with this keyboard so it can keep replies inside them.", source: "")
-      }
+      return show("Set your limits in the Quotekey app. They are shared with this keyboard so it can keep replies inside them.", source: "")
     }
     show("Copy their message, then pick one.", source: "")
   }
 
   func copied() -> String? {
     guard hasFullAccess else { show("Turn on Allow Full Access for Quotekey so it can read the message you copied. Nothing is sent anywhere.", source: ""); return nil }
-    guard let t = UIPasteboard.general.string, !t.isEmpty, !t.hasPrefix("SL1.") else { show("Copy their message first.", source: ""); return nil }
+    guard let t = UIPasteboard.general.string, !t.isEmpty else { show("Copy their message first.", source: ""); return nil }
+    if t.hasPrefix("SL1.") {
+      if PackStore.importCode(t) { reloadPack(); show("Limits imported from the Quotekey app. Now copy their message.", source: "") }
+      else { show("Copy their message first.", source: "") }
+      return nil
+    }
     return t
   }
 
   @objc func nextKeyboard() { advanceToNextInputMode() }
 
   @objc func tapCheck() {
+    reloadPack()
     // Text already typed in the box is the user's own reply: run the leak guard on it.
     if let typed = textDocumentProxy.documentContextBeforeInput, !typed.isEmpty, let l = deal?.limits, Rules.leaksWalkAway(typed, limits: l) {
       return show("Hold on before you send. This gives away your walk-away rate. Once a lender knows the highest number you'll accept, that is usually the number you get.", source: "Offline rules")
@@ -404,6 +430,7 @@ final class KeyboardViewController: UIInputViewController {
   }
 
   @objc func tapCounter() {
+    reloadPack()
     guard let text = copied() else { return }
     if !Rules.scamReasons(text, marketLow: deal?.range?.low, knownNames: [deal?.lender, deal?.contact].compactMap { $0 }).isEmpty { return show("Likely a scam. No reply is offered for scam messages. Don't tap the link.", source: "Offline rules") }
     guard let d = deal, d.limits != nil else { return show("Set your limits in the Quotekey app first.", source: "") }
@@ -435,6 +462,7 @@ final class KeyboardViewController: UIInputViewController {
   }
 
   @objc func tapExplain() {
+    reloadPack()
     guard let text = copied() else { return }
     show("Putting it in plain words…", source: "")
     Task { @MainActor in
