@@ -44,6 +44,7 @@ window.__nativeModules = {SecondLookAI: {
   },
   async remoteConfig(defaults) { return defaults; },
   consumeSharedText() { const t = window.__native.shared; window.__native.shared = null; return t; },
+  sharedPasteboardSet(name, value) { (window.__native.pasteboard ||= {})[name] = value; return true; },
   sharedKeychainSet(key, value) { (window.__native.keychain ||= {})[key] = value; return {ok: !window.__native.noShare, status: window.__native.noShare ? -34018 : 0, group: 'TEAM123.secondlook.shared'}; },
   deviceInfo() { return {bundleId: 'com.secondlook.app', teamPrefix: 'TEAM123', group: 'TEAM123.secondlook.shared', os: 'Version 26.1', firebase: true}; },
   addListener(name, cb) { window.__native.listeners.push(cb); return {remove() {}}; },
@@ -531,6 +532,9 @@ def ios_keyboard_test_bench(browser):
     a = App(browser, dist='dist-preview-ios-kb', extra_init=NATIVE_FAKE % {'shared': 'null', 'ondevice': 'available'})
     a.click('load-sample'); a.pg.wait_for_timeout(400)
     pack = json.loads(a.js("window.__native.keychain['secondlook.pack.v1']"))
+    # Sideloaded builds lose the shared keychain group, so the same pack also goes on the
+    # team-only named pasteboard.
+    assert json.loads(a.js("window.__native.pasteboard['secondlook.pack.v1']")) == pack
     assert pack['deals'][0]['label'] == 'Refi · Summit' and pack['deals'][0]['limits']['maxRate'] == 6.25, 'the limits pack goes to the shared keychain'
     a.click('open-settings'); a.wait('kb-bench')
     ids = a.text('kb-bench-ids')

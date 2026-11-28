@@ -27,7 +27,7 @@ struct PackDeal: Codable {
   let loanType: String; let amount: Double; let termMonths: Double
   let limits: PackLimits?; let reveal: PackReveal; let quote: PackQuote?; let range: PackRange?
 }
-struct Pack: Codable { let v: Int; let activeId: String?; let deals: [PackDeal] }
+struct Pack: Codable { let v: Int; let at: String?; let activeId: String?; let deals: [PackDeal] }
 
 enum PackStore {
   static let account = "secondlook.pack.v1"
@@ -47,12 +47,26 @@ enum PackStore {
        let p = try? JSONDecoder().decode(Pack.self, from: data), !p.deals.isEmpty {
       shared = p
     }
+    // The app also puts the pack on a named pasteboard that only apps from the same signing team
+    // can read. It works on sideloaded builds, where the shared keychain group is stripped. iOS
+    // drops it when the app quits, so the keyboard keeps a copy.
+    var fromApp: Pack?
+    if let pb = UIPasteboard(name: UIPasteboard.Name(account), create: false), let json = pb.string,
+       let data = json.data(using: .utf8), let p = try? JSONDecoder().decode(Pack.self, from: data) {
+      fromApp = p
+      UserDefaults.standard.set(data, forKey: defaultsKey)
+    }
+    pasteboardFound = fromApp != nil
     var imported: Pack?
     if let data = UserDefaults.standard.data(forKey: defaultsKey) { imported = try? JSONDecoder().decode(Pack.self, from: data) }
-    if let p = shared, hasLimits(p) { return p }
-    if let p = imported, hasLimits(p) { return p }
-    return shared ?? imported
+    // Newest pack that has limits; then the newest of any.
+    let all = [fromApp, shared, imported].compactMap { $0 }
+    let newest: ([Pack]) -> Pack? = { list in list.max { ($0.at ?? "") < ($1.at ?? "") } }
+    return newest(all.filter { hasLimits($0) }) ?? newest(all)
   }
+
+  /// Whether the last load found the pack on the app's named pasteboard.
+  static var pasteboardFound = false
 
   static func hasLimits(_ p: Pack) -> Bool {
     let d = p.deals.first { $0.id == p.activeId } ?? p.deals.first
@@ -1005,7 +1019,7 @@ final class KeyboardViewController: UIInputViewController {
     case -25300: why = "Nothing has been shared yet (code -25300)."
     default: why = "Keychain code \(PackStore.keychainStatus)."
     }
-    let steps = "In the Quotekey app: Keyboard tab → tap Copy pack code. Then come back here. Your limits load by themselves."
+    let steps = "Open the Quotekey app once, so it can hand your limits to this keyboard, then come back here. If that doesn't do it: Keyboard tab → Copy pack code."
     return Card(tone: .warn, tag: "LIMITS NOT LOADED", headline: "Send your limits to this keyboard", detail: steps, bullets: [why])
   }
 
