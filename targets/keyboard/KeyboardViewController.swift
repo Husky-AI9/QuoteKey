@@ -719,11 +719,14 @@ final class KeyboardViewController: UIInputViewController {
   func dealFor(_ text: String) -> PackDeal? {
     guard let p = pack else { return nil }
     let lower = text.lowercased()
-    if let d = p.deals.first(where: { $0.lender.count >= 3 && lower.contains($0.lender.lowercased()) }) { return d }
-    for d in p.deals {
-      if let c = d.contact, c.count >= 3, lower.contains(c.lowercased()) { return d }
+    let hits = p.deals.filter { d in
+      if d.lender.count >= 3 && lower.contains(d.lender.lowercased()) { return true }
+      if let c = d.contact, c.count >= 3, lower.contains(c.lowercased()) { return true }
+      return false
     }
-    return nil
+    // Two deals can name the same lender (one made by checking a message in the app, one set up
+    // with limits). The one with locked limits wins.
+    return hits.first { $0.limits != nil } ?? hits.first
   }
 
   override func viewDidLoad() {
@@ -1025,6 +1028,10 @@ final class KeyboardViewController: UIInputViewController {
   /// build can't read the shared keychain (common with sideloaded builds) and needs the pack code.
   func limitsMissingCard() -> Card {
     if pack != nil {
+      // Limits belong to one deal, so say which deal is missing them.
+      if let d = deal {
+        return Card(tone: .warn, tag: "NO LIMITS FOR THIS DEAL", headline: "Lock limits for \(d.label)", detail: "This message is from \(d.lender). In the Quotekey app, open that deal → Limits → Lock limits. Then come back here.")
+      }
       return Card(tone: .warn, tag: "NO LIMITS YET", headline: "Lock your limits in the app", detail: "Quotekey app → Limits → enter a PIN → Lock limits. Then come back here.")
     }
     let why: String
