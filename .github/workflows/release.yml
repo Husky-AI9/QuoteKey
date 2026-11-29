@@ -1,0 +1,76 @@
+name: Release
+
+# Publishes the test builds as direct downloads (no GitHub sign-in needed):
+#   Quotekey-android.apk, Quotekey-iphone-unsigned.ipa, Quotekey-chrome-extension.zip
+# It reuses the newest successful "Android APK" and "iOS unsigned .ipa" runs, or the run ids
+# given below, and zips the extension folder of the commit being released.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        default: v1.0.0
+      android_run:
+        description: Android APK run id (blank = newest successful run)
+        required: false
+        default: ''
+      ios_run:
+        description: iOS unsigned .ipa run id (blank = newest successful run)
+        required: false
+        default: ''
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect the builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_RUN: ${{ inputs.android_run }}
+          IOS_RUN: ${{ inputs.ios_run }}
+        run: |
+          set -euo pipefail
+          newest() { gh run list -R "$GITHUB_REPOSITORY" -w "$1" -s success -L 1 --json databaseId -q '.[0].databaseId'; }
+          A="${ANDROID_RUN:-$(newest android-apk.yml)}"
+          I="${IOS_RUN:-$(newest ios-unsigned.yml)}"
+          echo "Android run $A, iOS run $I"
+          gh run download "$A" -R "$GITHUB_REPOSITORY" -n secondlook-android -D android
+          gh run download "$I" -R "$GITHUB_REPOSITORY" -n secondlook-ios-unsigned -D ios
+          mkdir out
+          cp "$(ls android/*.apk | head -1)" out/Quotekey-android.apk
+          cp ios/Quotekey-unsigned.ipa out/Quotekey-iphone-unsigned.ipa
+          (cd extension && zip -qr ../out/Quotekey-chrome-extension.zip .)
+          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          src() { gh run view "$1" -R "$GITHUB_REPOSITORY" --json headSha,headBranch -q '"commit \(.headSha[0:7]) on \(.headBranch)"'; }
+          {
+            cat .github/release-notes.md
+            echo
+            echo "### Where these files come from"
+            echo
+            echo "- Quotekey-android.apk: [Android APK run $A]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$A), $(src "$A")"
+            echo "- Quotekey-iphone-unsigned.ipa: [iOS unsigned .ipa run $I]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$I), $(src "$I")"
+            echo "- Quotekey-chrome-extension.zip: the \`extension\` folder at ${GITHUB_SHA:0:7}"
+            echo "- SHA256SUMS.txt: checksums of the three files"
+          } > notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber -R "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file notes.md -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" out/* --target "$GITHUB_SHA" --latest \
+              --title "Quotekey $TAG: test builds" --notes-file notes.md -R "$GITHUB_REPOSITORY"
+          fi
