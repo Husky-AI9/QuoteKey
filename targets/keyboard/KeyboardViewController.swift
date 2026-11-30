@@ -27,7 +27,7 @@ struct PackDeal: Codable {
   let loanType: String; let amount: Double; let termMonths: Double
   let limits: PackLimits?; let reveal: PackReveal; let quote: PackQuote?; let range: PackRange?
 }
-struct Pack: Codable { let v: Int; let activeId: String?; let deals: [PackDeal] }
+struct Pack: Codable { let v: Int; let at: String?; let activeId: String?; let deals: [PackDeal] }
 
 enum PackStore {
   static let account = "secondlook.pack.v1"
@@ -36,18 +36,37 @@ enum PackStore {
   /// The pack shared through the keychain (see SharedKeychain.swift) or imported from the clipboard
   /// code. A pack whose deal has limits wins over one without, so a stale copy never hides the
   /// limits the user just locked.
+  /// The status of the last keychain read: 0 found, -25300 nothing saved, -34018 not shared in this build.
+  static var keychainStatus: OSStatus = 0
+
   static func load() -> Pack? {
     var shared: Pack?
-    if let json = SLSharedKeychain.read(account).value, let data = json.data(using: .utf8),
+    let read = SLSharedKeychain.read(account)
+    keychainStatus = read.status
+    if let json = read.value, let data = json.data(using: .utf8),
        let p = try? JSONDecoder().decode(Pack.self, from: data), !p.deals.isEmpty {
       shared = p
     }
+    // The app also puts the pack on a named pasteboard that only apps from the same signing team
+    // can read. It works on sideloaded builds, where the shared keychain group is stripped. iOS
+    // drops it when the app quits, so the keyboard keeps a copy.
+    var fromApp: Pack?
+    if let pb = UIPasteboard(name: UIPasteboard.Name(account), create: false), let json = pb.string,
+       let data = json.data(using: .utf8), let p = try? JSONDecoder().decode(Pack.self, from: data) {
+      fromApp = p
+      UserDefaults.standard.set(data, forKey: defaultsKey)
+    }
+    pasteboardFound = fromApp != nil
     var imported: Pack?
     if let data = UserDefaults.standard.data(forKey: defaultsKey) { imported = try? JSONDecoder().decode(Pack.self, from: data) }
-    if let p = shared, hasLimits(p) { return p }
-    if let p = imported, hasLimits(p) { return p }
-    return shared ?? imported
+    // Newest pack that has limits; then the newest of any.
+    let all = [fromApp, shared, imported].compactMap { $0 }
+    let newest: ([Pack]) -> Pack? = { list in list.max { ($0.at ?? "") < ($1.at ?? "") } }
+    return newest(all.filter { hasLimits($0) }) ?? newest(all)
   }
+
+  /// Whether the last load found the pack on the app's named pasteboard.
+  static var pasteboardFound = false
 
   static func hasLimits(_ p: Pack) -> Bool {
     let d = p.deals.first { $0.id == p.activeId } ?? p.deals.first
@@ -688,9 +707,26 @@ final class KeyboardViewController: UIInputViewController {
   var t2Fails = 0
   var t2First: Date?
 
-  var deal: PackDeal? {
+  /// The deal picked in the app.
+  var activeDeal: PackDeal? {
     guard let p = pack else { return nil }
     return p.deals.first { $0.id == p.activeId } ?? p.deals.first
+  }
+  /// The deal the copied message is about, when it names a lender or contact from the pack.
+  var matched: PackDeal?
+  var deal: PackDeal? { matched ?? activeDeal }
+
+  func dealFor(_ text: String) -> PackDeal? {
+    guard let p = pack else { return nil }
+    let lower = text.lowercased()
+    let hits = p.deals.filter { d in
+      if d.lender.count >= 3 && lower.contains(d.lender.lowercased()) { return true }
+      if let c = d.contact, c.count >= 3, lower.contains(c.lowercased()) { return true }
+      return false
+    }
+    // Two deals can name the same lender (one made by checking a message in the app, one set up
+    // with limits). The one with locked limits wins.
+    return hits.first { $0.limits != nil } ?? hits.first
   }
 
   override func viewDidLoad() {
@@ -773,16 +809,19 @@ final class KeyboardViewController: UIInputViewController {
     c.baseBackgroundColor = hot ? Palette.coral : Palette.key
     c.baseForegroundColor = hot ? Palette.ink : Palette.text
     c.background.cornerRadius = 12
-    c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6)
+    c.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 2, bottom: 4, trailing: 2)
+    // Icon above the word, so "Counter" fits on one line even on a small iPhone.
     if let s = symbol {
-      c.image = UIImage(systemName: s, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .bold))
-      c.imagePadding = 6
+      c.image = UIImage(systemName: s, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+      c.imagePlacement = .top
+      c.imagePadding = 3
     }
     if !title.isEmpty {
       c.title = title
+      c.titleLineBreakMode = .byTruncatingTail
       c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
         var out = incoming
-        out.font = Palette.font(16, .bold)
+        out.font = Palette.font(13, .semibold)
         return out
       }
     }
@@ -985,13 +1024,32 @@ final class KeyboardViewController: UIInputViewController {
     pack = PackStore.load() ?? pack
   }
 
+  /// What to do when this keyboard has no limits: either none are locked in the app yet, or this
+  /// build can't read the shared keychain (common with sideloaded builds) and needs the pack code.
+  func limitsMissingCard() -> Card {
+    if pack != nil {
+      // Limits belong to one deal, so say which deal is missing them.
+      if let d = deal {
+        return Card(tone: .warn, tag: "NO LIMITS FOR THIS DEAL", headline: "Lock limits for \(d.label)", detail: "This message is from \(d.lender). In the Quotekey app, open that deal → Limits → Lock limits. Then come back here.")
+      }
+      return Card(tone: .warn, tag: "NO LIMITS YET", headline: "Lock your limits in the app", detail: "Quotekey app → Limits → enter a PIN → Lock limits. Then come back here.")
+    }
+    let why: String
+    switch PackStore.keychainStatus {
+    case -34018: why = "This build can't share the keychain with the app (code -34018), so use the pack code."
+    case -25300: why = "Nothing has been shared yet (code -25300)."
+    default: why = "Keychain code \(PackStore.keychainStatus)."
+    }
+    let steps = "Open the Quotekey app once, so it can hand your limits to this keyboard, then come back here. If that doesn't do it: Keyboard tab → Copy pack code."
+    return Card(tone: .warn, tag: "LIMITS NOT LOADED", headline: "Send your limits to this keyboard", detail: steps, bullets: [why])
+  }
+
   func showReady() {
     // Pack import fallback (test T4): the app's Keyboard tab copies a code; opening the keyboard imports it.
-    if let clip = UIPasteboard.general.string, clip.hasPrefix("SL1.") { _ = PackStore.importCode(clip) }
+    if hasFullAccess, let clip = UIPasteboard.general.string, clip.hasPrefix("SL1.") { _ = PackStore.importCode(clip) }
     reloadPack()
-    if deal?.limits == nil {
-      return showCard(Card(tone: .neutral, tag: "SET UP", headline: "Lock your limits first", detail: "Set them in the Quotekey app. They are shared with this keyboard so it can keep every reply inside them."), source: "")
-    }
+    matched = nil
+    if deal?.limits == nil { return showCard(limitsMissingCard(), source: "") }
     showCard(Card(tone: .neutral, tag: "READY", headline: "Copy their message", detail: "Then tap Check, Counter or Explain. Your limits stay locked on this phone."), source: "")
   }
 
@@ -1013,6 +1071,8 @@ final class KeyboardViewController: UIInputViewController {
       }
       return nil
     }
+    // A message from Summit uses Summit's limits, whichever deal is open in the app.
+    matched = dealFor(t)
     return t
   }
 
@@ -1037,12 +1097,10 @@ final class KeyboardViewController: UIInputViewController {
     if !Rules.scamReasons(text, marketLow: deal?.range?.low, knownNames: [deal?.lender, deal?.contact].compactMap { $0 }).isEmpty {
       return showCard(Card(tone: .danger, tag: "LIKELY SCAM", headline: "No reply for this one", detail: "Quotekey doesn't write replies to scam messages. Don't tap the link."), source: "Offline rules")
     }
-    guard let d = deal, d.limits != nil else {
-      return showCard(Card(tone: .neutral, tag: "SET UP", headline: "Lock your limits first", detail: "Set them in the Quotekey app, then come back here."), source: "")
-    }
+    guard let d = deal, d.limits != nil else { return showCard(limitsMissingCard(), source: "") }
     let tz = Rules.teaser(text)
     let list = Rules.replies(deal: d, theirFees: Rules.fees(text), teaser: tz)
-    if tz != nil {
+    if tz != nil && d.loanType != "auto" {
       showCard(Card(tone: .warn, tag: "ASK FOR A FIXED RATE", headline: "Their low rate resets", detail: "Every reply asks for a fixed rate, inside your limits. Tap one to put it in the box. You press send."), source: "Offline rules")
     } else {
       showCard(Card(tone: .neutral, tag: "COUNTER", headline: "Pick a reply", detail: "Each one stays inside your limits. Tap one to put it in the box. You press send."), source: "Offline rules")

@@ -9,6 +9,7 @@
 // "API:" below. Keep this file small: every change here needs a native build.
 
 import ExpoModulesCore
+import UIKit
 import FirebaseCore
 import FirebaseAILogic
 import FirebaseAppCheck
@@ -163,6 +164,17 @@ public final class SecondLookAIModule: Module {
     Function("sharedKeychainSet") { (key: String, value: String) -> [String: Any] in
       let status = SLSharedKeychain.write(key, value)
       return ["ok": status == errSecSuccess, "status": Int(status), "group": SLSharedKeychain.group() ?? ""]
+    }
+
+    // The same pack on a named pasteboard. Only apps signed by the same team can read it, and it
+    // needs no entitlement, so it still works after Sideloadly re-signs the build and the shared
+    // keychain group is gone. The keyboard keeps its own copy, because iOS drops a named
+    // pasteboard when the app that made it quits.
+    Function("sharedPasteboardSet") { (name: String, value: String) -> Bool in
+      DispatchQueue.main.async {
+        UIPasteboard(name: UIPasteboard.Name(name), create: true)?.string = value
+      }
+      return true
     }
 
     // What this build actually is, after signing. Used by the T1 check.

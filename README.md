@@ -2,11 +2,11 @@
 
 **The loan negotiator in your keyboard: check the quote, counter it, and never give away your number.**
 
-<sub>Formerly SecondLook. The repository, app ID and Firebase project keep that name.</sub>
+<sub>Formerly SecondLook. The app ID and Firebase project keep that name.</sub>
 
 Built for [#BuildHybridAI 2026](https://firebasehybridaihackathon.devpost.com/) · Firebase AI Logic hybrid inference · iPhone, Android and Chrome from one codebase
 
-[![Tests](https://github.com/Husky-AI9/SecondLook/actions/workflows/test.yml/badge.svg)](https://github.com/Husky-AI9/SecondLook/actions/workflows/test.yml)
+[![Tests](https://github.com/Husky-AI9/QuoteKey/actions/workflows/test.yml/badge.svg)](https://github.com/Husky-AI9/QuoteKey/actions/workflows/test.yml)
 [![runs on](https://img.shields.io/badge/runs%20on-iPhone%20%C2%B7%20Android%20%C2%B7%20Chrome-3D4A45)](#testing-it-as-a-judge)
 [![AI](https://img.shields.io/badge/AI-Firebase%20AI%20Logic%20hybrid%20inference-FF6B5C)](#where-firebase-ai-logic-is-called)
 [![on-device](https://img.shields.io/badge/on--device-Apple%20Foundation%20Models%20%C2%B7%20Gemini%20Nano-2F7A55)](#why-hybrid-inference-is-the-product)
@@ -64,7 +64,7 @@ adviser.
 | App Check (debug tokens accepted) | Enforced for Firebase AI Logic. Web uses reCAPTCHA Enterprise; the iOS and Android test builds use debug tokens injected at build time from GitHub secrets. |
 | Firebase AI Logic imported and called at runtime | Every model call goes through [`src/ai/router.ts`](src/ai/router.ts) to the three adapters above (call sites [listed below](#where-firebase-ai-logic-is-called)). |
 | Public repo with an open-source licence | [Apache 2.0](LICENSE). |
-| Working project for testing | Hosted web app, Chrome extension, Android APK and iPhone .ipa: see [Testing it as a judge](#testing-it-as-a-judge). |
+| Working project for testing | Hosted web app, plus the Android APK, iPhone .ipa and Chrome extension as direct downloads from the [latest release](https://github.com/Husky-AI9/QuoteKey/releases/latest): see [Testing it as a judge](#testing-it-as-a-judge). |
 | Demo video (3 minutes or less, English, YouTube) | [Demo video](#demo-video). |
 | No production keys, project secrets or personal data in the repo | Firebase config files and App Check tokens come from GitHub secrets at build time and are git-ignored. Every name and number in the samples is made up. |
 | What was built during the submission period | [Built during the hackathon](#built-during-the-hackathon). |
@@ -139,36 +139,46 @@ on Home, so every feature works at once.
 Without judge mode: Home → **Load sample deals**, then the **Limits** tab → any 4-digit PIN →
 **Lock limits**. Replies are only written once limits are locked.
 
-**Quotekey for Chrome (the web keyboard).** Download this repository, open
-`chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick the
-[`extension`](extension/README.md) folder. On any page, select a lender's message →
+**Quotekey for Chrome (the web keyboard).** Download
+[Quotekey-chrome-extension.zip](https://github.com/Husky-AI9/QuoteKey/releases/latest/download/Quotekey-chrome-extension.zip) and unzip it, open
+`chrome://extensions`, turn on Developer mode, click **Load unpacked** and pick the unzipped
+folder (the same files as the [`extension`](extension/README.md) folder here). On any page, select a lender's message →
 right-click → **Quotekey: check their message**. Tap a reply in the side panel and it is
 typed into the page's reply box. The panel keeps its own data, so load the sample deals and
 lock the limits inside the panel first (see "Without judge mode" above).
 
-**Test builds** (latest from `main`; sign in to GitHub to download artifacts):
+**Test builds**: direct downloads from the [latest release](https://github.com/Husky-AI9/QuoteKey/releases/latest), no GitHub sign-in needed.
 
-| Platform | Build | Notes |
+| Platform | Download | Notes |
 |---|---|---|
-| Android | [Android APK](https://github.com/Husky-AI9/SecondLook/actions/workflows/android-apk.yml) → newest run → `secondlook-android` | Keyboard tab → **Turn on the keyboard**, then switch to Quotekey in any app. On-device needs a phone with Gemini Nano; otherwise the redacted cloud fallback runs. |
-| iPhone | [iOS unsigned .ipa](https://github.com/Husky-AI9/SecondLook/actions/workflows/ios-unsigned.yml) → newest run → `secondlook-ios-unsigned` | Install with Sideloadly ([SETUP.md §5](SETUP.md#5-iphone)). On-device needs an iPhone 15 Pro or newer with Apple Intelligence on. |
+| Android | [Quotekey-android.apk](https://github.com/Husky-AI9/QuoteKey/releases/latest/download/Quotekey-android.apk) | Keyboard tab → **Turn on the keyboard**, then switch to Quotekey in any app. On-device needs a phone with Gemini Nano; otherwise the redacted cloud fallback runs. |
+| iPhone | [Quotekey-iphone-unsigned.ipa](https://github.com/Husky-AI9/QuoteKey/releases/latest/download/Quotekey-iphone-unsigned.ipa) | Install with Sideloadly ([SETUP.md §5](SETUP.md#5-iphone)). On-device needs an iPhone 15 Pro or newer with Apple Intelligence on. If the keyboard asks for your limits, tap **Copy pack code** on the app's Keyboard tab, then open the keyboard again (a sideloaded build can't share the keychain: [T4](docs/T1-T4.md#results-on-a-real-iphone)). |
+| Chrome | [Quotekey-chrome-extension.zip](https://github.com/Husky-AI9/QuoteKey/releases/latest/download/Quotekey-chrome-extension.zip) | Unzip, then **Load unpacked** (see above). |
 
-Both builds include an App Check debug token (accepted by the hackathon rules), added at build
-time from a GitHub secret.
+The APK and the .ipa are built by GitHub Actions ([Android APK](https://github.com/Husky-AI9/QuoteKey/actions/workflows/android-apk.yml),
+[iOS unsigned .ipa](https://github.com/Husky-AI9/QuoteKey/actions/workflows/ios-unsigned.yml));
+the release notes link the exact runs. Both include an App Check debug token (accepted by the
+hackathon rules), added at build time from a GitHub secret.
 
 ## Demo video
 
-**YouTube (3 minutes):** _link added with the Devpost submission._
+**YouTube (2:59):** _link coming_
 
-1. The problem: a rate quote arrives by text. Is it good, and what do you say back?
-2. Set limits, lock them with a PIN, fetch today's range.
-3. In a chat: copy the lender's text, switch to the Quotekey keyboard, tap Counter. Verdict and three replies, on-device.
-4. The leak guard blocks a reply that would reveal the walk-away rate.
-5. Tap a reply, send. Second round; the savings counter moves.
-6. A scam "pre-approved, pay $250" text: red banner, no reply offered.
-7. Android keyboard and the Chrome extension doing the same thing. Architecture.
+1. **0:00** The hook: a "3% for the first year" text, and how far the payment can climb when it resets.
+2. **0:12** A real iPhone in Airplane Mode. Copy the lender's text and switch to the Quotekey keyboard. Check flags the teaser rate, Explain runs Apple's on-device model, and Counter writes three replies that each ask for a fixed rate. Send, and the lender replies.
+3. **1:04** The web and Chrome: today's range from a live Google Search, an emailed quote → right-click → Counter typed into the reply, and the leak guard.
+4. **1:39** The Android keyboard in any app: Check, Counter, the leak guard (also "six and a quarter"), Explain through Firebase AI Logic in the cloud with names removed, and a scam text.
+5. **2:16** Under the hood: one privacy router, all three Firebase AI Logic modes, App Check, Remote Config, Auth and Hosting, and the measured results.
 
 ## Screenshots
+
+**iPhone keyboard** (a real iPhone, iOS 26, Airplane Mode on; frames from the unedited
+[screen recording](docs/evidence/ios/iphone-keyboard-airplane-mode.mp4), more in
+[docs/evidence/ios](docs/evidence/ios)):
+
+| ![Airplane Mode on](docs/evidence/ios/1-airplane-mode-on.jpg) | ![Check: teaser rate](docs/evidence/ios/2-check-teaser-rate.jpg) | ![Explain on-device in Airplane Mode](docs/evidence/ios/3-explain-on-device-airplane-mode.jpg) | ![Counter: three fixed-rate replies](docs/evidence/ios/4-counter-fixed-rate-replies.jpg) | ![Sent, and the lender replies](docs/evidence/ios/5-sent-lender-replies.jpg) |
+|:-:|:-:|:-:|:-:|:-:|
+| Airplane Mode on | Check: teaser rate | Explain: **On-device**, ✈ in the status bar | Counter: three fixed-rate replies | Sent; the lender replies |
 
 **Android keyboard** (from the [emulator test](#tests), Android 14):
 
@@ -303,7 +313,7 @@ The animated diagram at the top shows one message end to end:
 | Web app and Chrome's Gemini Nano | Live; on-device message check confirmed in desktop Chrome. |
 | Android app and keyboard | Passes 23/23 emulator steps. Emulators have no Gemini Nano, so on-device on Android still needs a supported phone. |
 | Chrome extension | Passes 10/10 checks in Chromium against a local build, including a quote that arrives by email. |
-| iPhone app and keyboard | Compile in CI. The on-phone keyboard tests ([T1–T4](docs/T1-T4.md)) are pending. |
+| iPhone app and keyboard | Tested on a real iPhone (iOS 26, Apple Intelligence on, installed with Sideloadly), in Airplane Mode: Check, Explain on Apple's on-device model and Counter all ran in the keyboard inside Messages ([screenshots and an unedited clip](docs/evidence/ios)). [T1–T4 results](docs/T1-T4.md#results-on-a-real-iphone): T1 passes. T2: Apple's model answered inside the keyboard with no network; the planned 8-tap, 5-minute endurance run was not done. T3 is not used: the keyboard calls Apple's model directly, and Firebase AI Logic runs in the app. T4 fails in a sideloaded build (keychain code -34018), so the limits reach the keyboard through a pasteboard handoff or a pack code. |
 | Today's market range | Live on the hosted app (Blaze plan): Grounding with Google Search returns the range with its sources and Google's search suggestions, for example 6.88–7.38% from 6 sources for a 30-yr refinance on Nov 26, 2026. Gemini 3 and newer need a paid (Blaze) project for grounding. If an answer arrives without sources, the app retries once and otherwise labels it "estimate, no sources". |
 | Leak guard and scam rules | Measured on made-up messages, all in English, written by the same author ([EVAL.md](docs/EVAL.md)). Three held-out leaks and one held-out scam still get through; they are listed there. |
 | Hybrid APIs | Marked Experimental by Firebase. |

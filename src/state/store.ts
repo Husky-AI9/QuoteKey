@@ -142,7 +142,17 @@ export function persistNow(): Promise<void> {
       shared = false;
     }
     if (shared !== state.packShared) set({ packShared: shared });
+    sharePackOnPasteboard(packJson);
   });
+}
+
+/** iOS: also hand the pack to the keyboard on a team-only named pasteboard (see SecondLookAIModule.swift). */
+function sharePackOnPasteboard(packJson: string) {
+  try {
+    nativeAi?.sharedPasteboardSet?.(PACK_KEY, packJson);
+  } catch {
+    // Older builds without this function: the keychain or the pack code still work.
+  }
 }
 
 async function load(): Promise<void> {
@@ -168,6 +178,8 @@ async function load(): Promise<void> {
     // Unreadable data: start clean rather than crash on launch.
   }
   set(patch);
+  // The named pasteboard is gone after the app quits, so put the pack back on every launch.
+  if (state.deals.length) sharePackOnPasteboard(JSON.stringify({ ...buildPack(state.deals, state.activeDealId), cloudFallback: state.settings.cloudFallback }));
 }
 
 // ---------- actions ----------
@@ -304,6 +316,7 @@ export const actions = {
       try {
         // Overwrite the keyboard's copy too, so nothing is left behind.
         nativeAi?.sharedKeychainSet?.(PACK_KEY, JSON.stringify(buildPack([], undefined)));
+        sharePackOnPasteboard(JSON.stringify(buildPack([], undefined)));
       } catch {
         /* no shared keychain in this build */
       }

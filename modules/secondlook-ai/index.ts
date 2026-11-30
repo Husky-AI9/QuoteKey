@@ -28,6 +28,8 @@ export interface SecondLookAINative {
   /** Shares the limits pack with the keyboard. iOS: keychain group shared with the keyboard
    *  extension. Android: app-private storage read by the Quotekey keyboard (same app). */
   sharedKeychainSet?(key: string, value: string): { ok: boolean; status: number; group: string };
+  /** iOS: a named pasteboard only apps from the same signing team can read. Needs no entitlement. */
+  sharedPasteboardSet?(name: string, value: string): boolean;
   /** Android only: is the Quotekey keyboard turned on, and is it the keyboard in use? */
   keyboardStatus?(): { enabled: boolean; selected: boolean };
   /** Android only: opens Settings → Keyboards, where the Quotekey keyboard is turned on. */

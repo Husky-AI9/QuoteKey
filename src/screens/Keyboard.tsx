@@ -215,7 +215,7 @@ export function Keyboard() {
 
   const copyPack = async () => {
     const ok = await writeClipboard(packCode(buildPack(deals, active?.id)));
-    actions.toast(ok ? 'Pack code copied. Open the keyboard and tap Import.' : 'Could not copy the pack code.');
+    actions.toast(ok ? 'Pack code copied. Open the Quotekey keyboard: your limits load by themselves.' : 'Could not copy the pack code.');
   };
 
   const verdictBanner = (r: CheckResult) => {
@@ -307,6 +307,16 @@ export function Keyboard() {
               );
             })}
           </Row>
+          {keyboardExtensionEnabled && Platform.OS === 'ios' && !pageTheirs ? (
+            <Row between gap={8} testID="kb-send-limits">
+              <T size={12} color={t.muted} style={{ flex: 1 }} lines={2}>
+                {packShared === true ? 'Limits shared with the iPhone keyboard. If it still asks for them, copy the code.' : 'Send your locked limits to the iPhone keyboard.'}
+              </T>
+              <Pressable testID="kb-copy-pack-top" accessibilityRole="button" accessibilityLabel="Copy pack code for the keyboard" onPress={copyPack} hitSlop={8}>
+                <Pill label="Copy pack code" icon="copy" />
+              </Pressable>
+            </Row>
+          ) : null}
         </View>
 
         {/* messages */}
