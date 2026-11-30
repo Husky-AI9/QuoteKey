@@ -162,7 +162,7 @@ hackathon rules), added at build time from a GitHub secret.
 
 ## Demo video
 
-**YouTube (2:59):** _link coming_
+**YouTube (2:59):** https://www.youtube.com/watch?v=VR6eS89UXAQ
 
 1. **0:00** The hook: a "3% for the first year" text, and how far the payment can climb when it resets.
 2. **0:12** A real iPhone in Airplane Mode. Copy the lender's text and switch to the Quotekey keyboard. Check flags the teaser rate, Explain runs Apple's on-device model, and Counter writes three replies that each ask for a fixed rate. Send, and the lender replies.
